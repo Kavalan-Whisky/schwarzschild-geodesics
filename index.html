@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<atem:parameter name="content"><!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>黑洞附近的軌道進動 — Schwarzschild 測地線</title>
+<style>
+:root{--bg:#0b0e1a;--card:#151b30;--ink:#e8ecf8;--mut:#9aa7c7;--acc:#ffb454;--acc2:#4fd1c5;--line:#2a3557}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header,main,footer{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.55rem;margin:.2em 0}
+.sub{color:var(--mut);margin:.2em 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+canvas{width:100%;height:auto;display:block;background:#070a16;border:1px solid var(--line);border-radius:10px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+label{display:block;font-weight:600;margin:.55em 0 .15em}
+label output{color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+button{background:#22305a;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-size:1rem;cursor:pointer;margin:4px 4px 4px 0}
+button:hover,button:focus-visible{background:#2c3f74;outline:2px solid var(--acc2)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;color:var(--acc2);font-weight:600}
+.legend{color:var(--mut);font-size:.92rem}
+.sw{display:inline-block;width:14px;height:4px;vertical-align:middle;margin:0 4px 2px 10px}
+footer{color:var(--mut);font-size:.88rem;border-top:1px solid var(--line)}
+code{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+<h1>黑洞附近的軌道進動 — Schwarzschild 測地線</h1>
+<p class="sub">積分廣義相對論的相對論軌道方程，看近日點如何一圈圈進動成玫瑰花紋，並與牛頓封閉橢圓對照。採<strong>幾何單位</strong>（geometric units）：G = c = 1，黑洞質量 M = 1，所有長度以 M 為單位（事件視界在 r = 2M）。</p>
+</header>
+<main>
+<section class="card" aria-label="模擬畫面">
+<canvas id="cv" width="920" height="620" role="img" aria-label="相對論軌道與牛頓軌道對照圖"></canvas>
+<p class="legend"><span class="sw" style="background:#4fd1c5"></span>廣義相對論軌道
+<span class="sw" style="background:#8a94b8"></span>牛頓軌道（同初始條件）
+黑色圓盤 = 事件視界（2M）；紅圈 = 光子球（3M）；黃虛線圈 = ISCO 最內穩定圓軌道（6M）。</p>
+<div>
+<button id="replayBtn" type="button">▶ 重播軌跡動畫</button>
+<button type="button" class="preset" data-p="300" data-e="0.4">弱場（近牛頓）</button>
+<button type="button" class="preset" data-p="60" data-e="0.4">明顯進動</button>
+<button type="button" class="preset" data-p="16" data-e="0.3">強場玫瑰紋</button>
+<button type="button" class="preset" data-p="7" data-e="0.3">角動量不足 → 墜入</button>
+</div>
+</section>
+
+<div class="grid">
+<section class="card" aria-label="控制">
+<h2>控制</h2>
+<label for="p">半正焦弦 p = a(1−e²) <output id="pOut"></output></label>
+<input id="p" type="range" min="5" max="400" step="1" value="60">
+<label for="ecc">離心率 e <output id="eccOut"></output></label>
+<input id="ecc" type="range" min="0" max="0.9" step="0.05" value="0.4">
+<label for="orbits">積分圈數（φ 上限）<output id="orbitsOut"></output></label>
+<input id="orbits" type="range" min="1" max="12" step="1" value="6">
+<label for="showNewton"><input id="showNewton" type="checkbox" checked> 顯示牛頓對照軌道</label>
+<label for="showMarkers"><input id="showMarkers" type="checkbox" checked> 顯示視界／光子球／ISCO 標記</label>
+<p class="legend">初始條件取在近日點：u(0) = (1+e)/p、u′(0) = 0，其中 u = 1/r。比角動量 h = √(Mp)（M = 1）。p 越小（越靠近黑洞）進動越強；h 太小時不存在穩定軌道，粒子會螺旋墜入視界。</p>
+</section>
+
+<section class="card" aria-label="讀數">
+<h2>讀數（由數值積分量測）</h2>
+<table>
+<tr><th>軌道狀態</th><td id="rStatus">–</td></tr>
+<tr><th>比角動量 h = √(Mp)</th><td id="rH">–</td></tr>
+<tr><th>近日點距離 r<sub>min</sub>（初始）</th><td id="rPeri">–</td></tr>
+<tr><th>量測進動（每圈）</th><td id="rPrec">–</td></tr>
+<tr><th>解析近似 6πM/p（每圈）</th><td id="rAna">–</td></tr>
+<tr><th>牛頓軌道進動（每圈）</th><td id="rNewton">–</td></tr>
+<tr><th>ISCO / 光子球 / 視界</th><td>6M / 3M / 2M</td></tr>
+</table>
+<p class="legend">量測值由相鄰兩次近日點（u 的極大值）的 φ 差減去 2π 得到。解析式 6πGM/(c²a(1−e²)) 是弱場一階近似，強場時量測值會明顯大於它——這正是高階相對論修正。</p>
+</section>
+</div>
+
+<section class="card">
+<h2>方程與物理</h2>
+<p>Schwarzschild 時空中赤道面測地線可化為相對論軌道方程（Binet 方程的相對論版）：</p>
+<p><code>d²u/dφ² + u = GM/h² + 3GMu²/c²</code>，u = 1/r。</p>
+<p>右邊第一項是牛頓引力（給出封閉橢圓），第二項 <code>3GMu²/c²</code> 是廣義相對論修正：它使橢圓的長軸每圈轉動一點（近日點進動）。水星的進動約每世紀 43 角秒（扣除其他行星攝動後），正是 1915 年愛因斯坦驗證廣義相對論的關鍵證據；本頁把效應放大到黑洞附近，進動可達每圈數十度。</p>
+<p>數值法：以經典四階 Runge–Kutta（RK4，dφ = 0.002 rad）積分上式；牛頓對照軌道以同初始條件積分去掉相對論項的方程。r &lt; 2M（u &gt; 1/(2M)）判定為墜入視界（capture/plunge）。ISCO = 6M 是穩定圓軌道的內緣，3M 是光子球（光可以繞圈的不穩定圓軌道），2M 是事件視界——三者皆為 M = 1 幾何單位下的精確值。</p>
+</section>
+</main>
+<footer>
+<p>免責聲明：本頁為教育用途的互動模擬，採幾何單位（G = c = 1、M = 1）與 RK4 數值積分（dφ = 0.002），僅考慮不自旋黑洞赤道面上的測試粒子測地線，忽略粒子自身質量、自旋與輻射反作用；圖中圓圈標記依真實比例繪製但軌道圖整體自動縮放。所有計算皆在本機瀏覽器內完成，不蒐集任何資料。</p>
+</footer>
+
+<script>
+"use strict";
+/* ---------- core physics (pure, testable) ----------
+   Geometric units G=c=1, M=1.
+   Orbit equation: u'' + u = M/h^2 + 3 M u^2, u=1/r, h=sqrt(M p). */
+var M=1, HORIZON=2*M, PHOTON=3*M, ISCO=6*M;
+function angularMomentum(p){return Math.sqrt(M*p);}
+function analyticPrecession(p){return 6*Math.PI*M/p;} /* rad/orbit, weak-field */
+function integrateOrbit(p,e,opts){
+  opts=opts||{};
+  var gr=opts.gr!==false;
+  var phiMax=opts.phiMax!=null?opts.phiMax:12*Math.PI;
+  var dphi=opts.dphi||0.002;
+  var h=angularMomentum(p), c1=M/(h*h); /* =1/p */
+  var u=(1+e)/p, v=0, phi=0; /* start at perihelion */
+  var points=[{phi:0,r:1/u,x:1/u,y:0}];
+  var perihelia=[0];
+  var captured=false,minR=1/u,maxR=1/u,prevV=0;
+  var steps=Math.ceil(phiMax/dphi);
+  function acc(uu){return -uu+c1+(gr?3*M*uu*uu:0);}
+  for(var i=1;i<=steps;i++){
+    var k1u=v,          k1v=acc(u);
+    var k2u=v+dphi/2*k1v,k2v=acc(u+dphi/2*k1u);
+    var k3u=v+dphi/2*k2v,k3v=acc(u+dphi/2*k2u);
+    var k4u=v+dphi*k3v,  k4v=acc(u+dphi*k3u);
+    u+=dphi/6*(k1u+2*k2u+2*k3u+k4u);
+    v+=dphi/6*(k1v+2*k2v+2*k3v+k4v);
+    phi=i*dphi;
+    if(u>=1/HORIZON){captured=true;
+      points.push({phi:phi,r:HORIZON,x:HORIZON*Math.cos(phi),y:HORIZON*Math.sin(phi)});
+      minR=Math.min(minR,HORIZON);break;}
+    if(u<=0){break;} /* unbound / numerical escape */
+    var r=1/u;minR=Math.min(minR,r);maxR=Math.max(maxR,r);
+    if(prevV>0&&v<=0&&phi>0.5)perihelia.push(phi); /* u maximum = perihelion */
+    prevV=v;
+    if(i%4===0||i===steps)
+      points.push({phi:phi,r:r,x:r*Math.cos(phi),y:r*Math.sin(phi)});
+  }
+  var prec=null;
+  if(perihelia.length>=2){
+    var sum=0;
+    for(var j=1;j<perihelia.length;j++)sum+=perihelia[j]-perihelia[j-1]-2*Math.PI;
+    prec=sum/(perihelia.length-1);
+  }
+  return {p:p,e:e,gr:gr,h:h,points:points,perihelia:perihelia,
+    precessionPerOrbit:prec,captured:captured,minR:minR,maxR:maxR,
+    perihelionR:p/(1+e),aphelionR:e<1?p/(1-e):Infinity,phiEnd:phi};
+}
+
+/* ---------- UI ---------- */
+var state={p:60,e:0.4,orbits:6,showNewton:true,showMarkers:true,reveal:1,animating:false};
+var $=function(id){return document.getElementById(id);};
+var cv=$("cv"),ctx=cv&&cv.getContext?cv.getContext("2d"):null;
+var orbitGR=null,orbitN=null;
+function fmt(x,d){return x==null||!isFinite(x)?"–":x.toFixed(d==null?3:d);}
+function recompute(){
+  var phiMax=state.orbits*2*Math.PI;
+  orbitGR=integrateOrbit(state.p,state.e,{gr:true,phiMax:phiMax});
+  orbitN=integrateOrbit(state.p,state.e,{gr:false,phiMax:phiMax});
+}
+function syncLabels(){
+  $("pOut").textContent="= "+state.p+" M";
+  $("eccOut").textContent="= "+fmt(state.e,2);
+  $("orbitsOut").textContent="= "+state.orbits+" 圈";
+}
+function setParams(p){
+  if(p.p!=null)state.p=Math.min(400,Math.max(5,p.p));
+  if(p.e!=null)state.e=Math.min(0.9,Math.max(0,p.e));
+  if(p.orbits!=null)state.orbits=Math.min(12,Math.max(1,Math.round(p.orbits)));
+  $("p").value=state.p;$("ecc").value=state.e;$("orbits").value=state.orbits;
+  state.reveal=1;syncLabels();recompute();render();
+}
+function render(){
+  if(!orbitGR)recompute();
+  var g=orbitGR;
+  $("rStatus").textContent=g.captured?"墜入事件視界（capture）":
+    (g.precessionPerOrbit!=null?"束縛軌道，近日點進動中":"積分範圍內未完成一圈");
+  $("rH").textContent=fmt(g.h,3)+" M";
+  $("rPeri").textContent=fmt(g.perihelionR,2)+" M";
+  $("rPrec").textContent=g.precessionPerOrbit==null?"–":
+    fmt(g.precessionPerOrbit*180/Math.PI,2)+"°/圈（"+fmt(g.precessionPerOrbit,4)+" rad）";
+  $("rAna").textContent=fmt(analyticPrecession(state.p)*180/Math.PI,2)+
+    "°/圈（"+fmt(analyticPrecession(state.p),4)+" rad）";
+  $("rNewton").textContent=orbitN.precessionPerOrbit==null?"–":
+    fmt(orbitN.precessionPerOrbit*180/Math.PI,4)+"°/圈";
+  if(!ctx)return;
+  var W=cv.width,H=cv.height,cx=W/2,cy=H/2;
+  ctx.clearRect(0,0,W,H);
+  var rMax=Math.max(g.maxR,state.showNewton?orbitN.maxR:0,ISCO*1.2);
+  var scale=(Math.min(W,H)/2-26)/rMax;
+  function px(x){return cx+x*scale;}function py(y){return cy-y*scale;}
+  /* grid circles every 10M if they fit meaningfully */
+  ctx.strokeStyle="rgba(58,70,112,.5)";ctx.lineWidth=1;ctx.fillStyle="#9aa7c7";
+  ctx.font="11px system-ui";
+  var ringStep=rMax>120?50:(rMax>40?20:10);
+  for(var rr=ringStep;rr<rMax;rr+=ringStep){
+    ctx.beginPath();ctx.arc(cx,cy,rr*scale,0,2*Math.PI);ctx.stroke();
+    ctx.fillText(rr+"M",cx+rr*scale+3,cy-3);}
+  function drawOrbit(orb,color,width,dashed,reveal){
+    var pts=orb.points,n=Math.max(2,Math.floor(pts.length*reveal));
+    ctx.strokeStyle=color;ctx.lineWidth=width;
+    ctx.setLineDash(dashed?[6,5]:[]);
+    ctx.beginPath();
+    for(var i=0;i<n;i++){var X=px(pts[i].x),Y=py(pts[i].y);
+      if(i===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);}
+    ctx.stroke();ctx.setLineDash([]);
+    var last=pts[n-1];
+    ctx.fillStyle=color;ctx.beginPath();
+    ctx.arc(px(last.x),py(last.y),4,0,2*Math.PI);ctx.fill();
+  }
+  if(state.showNewton)drawOrbit(orbitN,"rgba(138,148,184,.8)",1.5,true,1);
+  drawOrbit(g,"#4fd1c5",2,false,state.reveal);
+  /* perihelion markers */
+  ctx.fillStyle="#ffb454";
+  g.perihelia.forEach(function(phi){
+    /* find nearest point */
+    var best=null,bd=1e9;
+    g.points.forEach(function(pt){var d=Math.abs(pt.phi-phi);if(d<bd){bd=d;best=pt;}});
+    if(best){ctx.beginPath();ctx.arc(px(best.x),py(best.y),3.5,0,2*Math.PI);ctx.fill();}
+  });
+  if(state.showMarkers){
+    ctx.strokeStyle="#ff6b6b";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(cx,cy,PHOTON*scale,0,2*Math.PI);ctx.stroke();
+    ctx.fillStyle="#ff6b6b";ctx.fillText("光子球 3M",cx+PHOTON*scale+4,cy+12);
+    ctx.strokeStyle="#ffb454";ctx.setLineDash([5,4]);
+    ctx.beginPath();ctx.arc(cx,cy,ISCO*scale,0,2*Math.PI);ctx.stroke();
+    ctx.setLineDash([]);ctx.fillStyle="#ffb454";
+    ctx.fillText("ISCO 6M",cx+ISCO*scale+4,cy-6);
+  }
+  /* black hole */
+  ctx.fillStyle="#000";ctx.strokeStyle="#e8ecf8";ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(cx,cy,Math.max(3,HORIZON*scale),0,2*Math.PI);
+  ctx.fill();ctx.stroke();
+  ctx.fillStyle="#e8ecf8";ctx.fillText("視界 2M",cx+Math.max(3,HORIZON*scale)+4,cy+24);
+  if(g.captured){ctx.fillStyle="#ff6b6b";ctx.font="bold 15px system-ui";
+    ctx.fillText("⚠ 角動量不足：粒子墜入黑洞",18,28);}
+}
+function replay(){
+  state.reveal=0;state.animating=true;
+  var stepFn=function(){
+    if(!state.animating)return;
+    state.reveal=Math.min(1,state.reveal+0.008);render();
+    if(state.reveal<1)requestAnimationFrame(stepFn);else state.animating=false;
+  };
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(stepFn);
+  else{state.reveal=1;render();}
+}
+$("p").addEventListener("input",function(e){setParams({p:+e.target.value});});
+$("ecc").addEventListener("input",function(e){setParams({e:+e.target.value});});
+$("orbits").addEventListener("input",function(e){setParams({orbits:+e.target.value});});
+$("showNewton").addEventListener("change",function(e){state.showNewton=e.target.checked;render();});
+$("showMarkers").addEventListener("change",function(e){state.showMarkers=e.target.checked;render();});
+$("replayBtn").addEventListener("click",replay);
+Array.prototype.forEach.call(document.querySelectorAll(".preset"),function(b){
+  b.addEventListener("click",function(){setParams({p:+b.dataset.p,e:+b.dataset.e});});});
+syncLabels();recompute();render();
+
+window.__app={state:state,integrateOrbit:integrateOrbit,
+  analyticPrecession:analyticPrecession,angularMomentum:angularMomentum,
+  setParams:setParams,render:render,replay:replay,
+  getOrbits:function(){return {gr:orbitGR,newton:orbitN};},
+  M:M,HORIZON:HORIZON,PHOTON:PHOTON,ISCO:ISCO};
+</script>
+</body>
+</html>
+</atem:parameter>
+</atem:invoke>
+</atem:function_calls>
